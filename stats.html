@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All Mensa Statistics</title>
+<script defer src="https://cloud.umami.is/script.js" data-website-id="9a69fc02-1978-44a2-bff6-32f5f0c69b0b"></script>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --fg:#1d1d1f; --muted:#6b6b70; --line:#e4e2dd; --accent:#1f6f4a; --err:#a8321f; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141416; --card:#1e1e21; --fg:#ececee; --muted:#9a9aa0; --line:#2e2e33; --accent:#5fc493; --err:#f08a78; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,sans-serif; }
+  main { max-width:1200px; margin:0 auto; padding:24px 16px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; margin-bottom:20px; }
+  h1 { margin:0; font-size:24px; }
+  a { color:var(--accent); }
+  .meta { color:var(--muted); font-size:13px; } .err { color:var(--err); }
+  .bar { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; margin-bottom:12px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:right; padding:8px; border-top:1px solid var(--line); vertical-align:top; font-variant-numeric:tabular-nums; }
+  thead th { border:0; min-width:120px; font-weight:400; }
+  th:first-child { text-align:left; padding-left:0; min-width:0; font-weight:600; }
+  select, input, button { font:inherit; font-size:14px; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:5px 8px; }
+  thead select { width:100%; margin-bottom:6px; display:block; }
+  input[type=number] { width:84px; }
+  button { cursor:pointer; color:var(--accent); }
+  td b { font-size:17px; font-weight:600; }
+  .n { display:block; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>All Mensa Statistics</h1><span class="meta"><span id="meta"></span> <span id="err" class="err" role="status"></span> <a href="./">Menus</a></span></header>
+  <div class="bar">
+    <label><input type="checkbox" id="scale"> Estimate ETH portions</label>
+    <label>Assumed portion (g) <input type="number" id="portion" min="1" max="2000" step="10"></label>
+    <button id="add">Add column</button>
+  </div>
+  <section><table><thead id="head"></thead><tbody id="body"></tbody></table></section>
+</main>
+<script>
+const LABELS = {kcal:"Energy (kcal)", protein:"Protein (g)", fiber:"Fiber (g)", fat:"Fat (g)", satfat:"Saturated fat (g)", carbs:"Carbs (g)", sugar:"Sugar (g)", salt:"Salt (g)"};
+const DIETS = {"":"Any diet", veg:"Vegan or vegetarian", vegan:"Vegan", vegetarian:"Vegetarian", nonveg:"Meat or fish", unknown:"Diet not stated"};
+const key = c => `${c.time}|${c.kind}|${c.diet}`;
+// One column: basis label, number of meals and, per nutrient, mean (null = not published) and coverage.
+function column(data, c, scale, portion) {
+  const m = data.mensas[c.mensa], cell = m && m.cells[key(c)];
+  const est = !!m && m.basis === "100g" && scale && portion > 0;
+  const f = est ? portion / 100 : 1;
+  return {
+    basis: !m ? "" : m.basis === "serving" ? "per serving" : est ? `estimate for ${portion} g` : "per 100 g",
+    est, meals: cell ? cell[0] : 0, from: m && m.from, to: m && m.to,
+    values: data.nutrients.map((_, i) => { const v = cell && cell[i + 1]; return v ? {n: v[0], mean: v[1] * f} : {n: 0, mean: null}; }),
+  };
+}
+function options(data, c) {
+  const cells = Object.entries(data.mensas[c.mensa].cells).map(([k, v]) => [...k.split("|"), v[0]]);
+  const times = [...new Set(cells.map(x => x[0]))].sort((a, b) => (a === "") - (b === "") || (b === "Lunch") - (a === "Lunch"));
+  const kinds = cells.filter(x => x[0] === c.time && x[2] === "").sort((a, b) => (b[1] === "") - (a[1] === "") || b[3] - a[3]).map(x => [x[1], x[3]]);
+  const diets = Object.keys(DIETS).filter(d => cells.some(x => x[0] === c.time && x[1] === c.kind && x[2] === d));
+  return {times, kinds, diets};
+}
+// Keep a choice valid when another select changes.
+function fix(data, c) {
+  if (!data.mensas[c.mensa]) c.mensa = Object.keys(data.mensas)[0];
+  let o = options(data, c);
+  if (!o.times.includes(c.time)) { c.time = o.times[0]; o = options(data, c); }
+  if (!o.kinds.some(k => k[0] === c.kind)) { c.kind = o.kinds[0][0]; o = options(data, c); }
+  if (!o.diets.includes(c.diet)) c.diet = "";
+  return c;
+}
+if (typeof document !== "undefined") {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  let data = null;
+  let cols = load("stats-cols", [{mensa:"ETH Polymensa", time:"Lunch", kind:"VEGAN", diet:""}, {mensa:"ETH Polymensa", time:"Lunch", kind:"GARDEN", diet:""}]);
+  const pref = load("stats-pref", {scale:false, portion:null});
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+  function render() {
+    if (!data) return;
+    cols.forEach(c => fix(data, c));
+    const portion = pref.portion || data.median_serving_g;
+    $("scale").checked = pref.scale;
+    if (document.activeElement !== $("portion")) $("portion").value = portion ?? "";
+    $("portion").disabled = !pref.scale;
+    const r = cols.map(c => column(data, c, pref.scale, portion));
+    $("head").innerHTML = "<tr><th></th>" + cols.map((c, i) => {
+      const o = options(data, c);
+      const sel = (f, label, list) => `<select data-i="${i}" data-f="${f}" aria-label="${label}">${list}</select>`;
+      return "<th>" + sel("mensa", "Mensa", Object.keys(data.mensas).map(m => opt(m, m, c.mensa)).join(""))
+        + sel("time", "Meal time", o.times.map(t => opt(t, t || "Any time", c.time)).join(""))
+        + sel("kind", "Line", o.kinds.map(([k, n]) => opt(k, k ? `${k} (${n})` : "All lines", c.kind)).join(""))
+        + sel("diet", "Diet", o.diets.map(d => opt(d, DIETS[d], c.diet)).join(""))
+        + (cols.length > 2 ? `<button data-rm="${i}">Remove</button>` : "")
+        + `<span class="n">${esc(r[i].basis)}</span><span class="n">${r[i].meals} meals</span><span class="n">${r[i].from} to ${r[i].to}</span></th>`;
+    }).join("") + "</tr>";
+    $("body").innerHTML = data.nutrients.map((n, j) => `<tr><th>${LABELS[n]}</th>` + r.map(x => {
+      const v = x.values[j];
+      return `<td>${v.mean == null ? "<span class=\"n\">no data</span>" : `<b>${x.est ? "≈ " : ""}${v.mean.toFixed(n === "kcal" ? 0 : 1)}</b>${x.est ? '<span class="n">estimate</span>' : ""}`}<span class="n">${v.n} of ${x.meals}</span></td>`;
+    }).join("") + "</tr>").join("");
+  }
+  const changed = () => { save("stats-cols", cols); save("stats-pref", pref); render(); };
+  $("head").addEventListener("change", e => { const d = e.target.dataset; cols[d.i][d.f] = e.target.value; changed(); });
+  $("head").addEventListener("click", e => { if (e.target.dataset.rm) { cols.splice(+e.target.dataset.rm, 1); changed(); } });
+  $("scale").addEventListener("change", e => { pref.scale = e.target.checked; changed(); });
+  $("portion").addEventListener("input", e => { pref.portion = +e.target.value > 0 ? +e.target.value : null; changed(); });
+  $("add").addEventListener("click", () => { if (data) { cols.push({...cols[cols.length - 1]}); changed(); } });
+  const show = d => { data = d; $("meta").textContent = `Data to ${Object.values(d.mensas).map(m => m.to).sort().pop()}`; render(); };
+  const old = load("stats-data", null);
+  if (old) try { show(old); } catch { data = null; }
+  fetch("data/stats.json", {cache:"no-store"}).then(r => { if (!r.ok) throw r.status; return r.json(); })
+    .then(d => { if (!d.mensas) throw "format"; show(d); save("stats-data", d); $("err").textContent = ""; })
+    .catch(() => $("err").textContent = "Could not load new data.");
+}
+</script>
+</body>
+</html>

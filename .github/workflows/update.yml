@@ -26,7 +26,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: mkdir -p data && python scripts/fetch.py
-      - run: mkdir -p _site/data && cp index.html _site/ && cp data/menu.json _site/data/
+      - run: mkdir -p _site/data && cp index.html stats.html _site/ && cp data/menu.json _site/data/
+      # Statistics must never block the menu deploy.
+      - run: python scripts/stats.py --json _site/data/stats.json || { rm -f _site/data/stats.json; echo "::warning::stats.json failed"; }
       - uses: actions/upload-pages-artifact@v3
   deploy:
     needs: build

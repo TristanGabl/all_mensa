@@ -81,7 +81,7 @@ def norm_kind(mensa, line):
     if mensa == "UZH Obere Mensa":
         k = {"MENU 1": "GARDEN", "MENU 2": "PASTA", "MENU 3": "BUTCHER", "MENU 4": "VOLL ANDERS"}.get(k, k)
     for pattern, kind in [(r"HOT ?& ?COLD|BUFF?ET|SELF.?SERVICE", "BUFFET"), (r"DESSERT|COOKIE", "DESSERT"),
-                          (r"^SOUP\b|SUPPE|\bSOUP OF THE DAY", "SOUP"), (r"SMOOTHIE|ICED TEA|MIL[CK]H?SHAKE", "DRINK")]:
+                          (r"^SOUP\b|SUPPE|\bSOUP OF THE DAY|^5OUP|^5UPPE|^MINESTRA", "SOUP"), (r"SMOOTHIE|ICED TEA|MIL[CK]H?SHAKE", "DRINK")]:
         if re.search(pattern, k):
             return kind
     if mensa == "ETH Polymensa":
