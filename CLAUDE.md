@@ -34,3 +34,16 @@ Pages is static and the source sites block cross-origin requests, so data is scr
 - Prices and images are not on the weekly page: `dish_details()` fetches each dish's `detailUrl` page and reads the `Studierende` price and `imageUrl`. A price of 0.00 means "not set" and is stored as `null`.
 - Obere Mensa lines are renamed: MENU 1→GARDEN, 2→PASTA, 3→BUTCHER, 4→VOLL ANDERS.
 - Use the non-`v2`, comma-form URLs; the `v2`/`%2C` URLs return a 308 that urllib doesn't follow.
+
+### Meal history and statistics
+
+- `python3 scripts/history.py --backfill [eth|uzh]` (resumable, raw cache in `.cache/`) and `--update` (last two weeks) write `history/<mensa>-<year>.jsonl`. A missing key means "not published", never 0. `kind` = normalised line; `diet` comes only from source labels.
+- ETH nutrition fits per 100 g (not labelled so by the API), `energy-outdated` is kcal, no fiber, no portion weight. UZH is per serving; fiber from 2025 on.
+- `python3 scripts/stats.py` filters and prints statistics, `--check` compares kcal with the macros, `--json` writes the aggregate for `stats.html`. Values outside `LIMITS` (source typos) are left out, counted and shown; `--raw` keeps them.
+- Multi-week ETH rotas are expanded to each of their weeks; the shortest rota wins on overlap.
+
+## Current work
+
+- **HOLD: no push, no workflow change, no workflow dispatch** (overrides the working rule): the source terms may not allow publishing the dataset. UZH history is local only, uncommitted (`history/uzh-*`, hidden through `.git/info/exclude`). Pushed before the hold: 0b72345 and a3ce2ef (ETH history, scripts, stats page, stats.json step).
+- The daily history-commit job is prepared but not applied: `.cache/history-job.patch`.
+- Open: does Tristan keep the dataset public, make it private, or publish only aggregates?

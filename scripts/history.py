@@ -276,7 +276,7 @@ def uzh(since, use_cache, stored):
     jobs = [(m, p, mon) for m, p in UZH_PATHS.items() for mon in mondays]
     for (mensa, _, _), items in zip(jobs, pool.map(week, jobs)):
         for it in items:
-            if str(since) <= it["date"] <= str(TODAY):
+            if clean(it["name"]) and str(since) <= it["date"] <= str(TODAY):  # a few entries have no name
                 slug = re.sub(r"/[\d-]+$", "", it["url"])
                 k = (mensa, it["date"], slug, clean(it["name"]).lower())
                 # Re-imported duplicates have an odd URL date (2025-03-4); prefer the regular one.

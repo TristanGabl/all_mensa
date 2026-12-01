@@ -50,8 +50,8 @@ function column(data, c, scale, portion) {
   const f = est ? portion / 100 : 1;
   return {
     basis: !m ? "" : m.basis === "serving" ? "per serving" : est ? `estimate for ${portion} g` : "per 100 g",
-    est, meals: cell ? cell[0] : 0, from: m && m.from, to: m && m.to,
-    values: data.nutrients.map((_, i) => { const v = cell && cell[i + 1]; return v ? {n: v[0], mean: v[1] * f} : {n: 0, mean: null}; }),
+    est, meals: cell ? cell[0] : 0, implausible: cell ? cell[1] : 0, from: m && m.from, to: m && m.to,
+    values: data.nutrients.map((_, i) => { const v = cell && cell[i + 2]; return v ? {n: v[0], mean: v[1] * f} : {n: 0, mean: null}; }),
   };
 }
 function options(data, c) {
@@ -95,7 +95,7 @@ if (typeof document !== "undefined") {
         + sel("kind", "Line", o.kinds.map(([k, n]) => opt(k, k ? `${k} (${n})` : "All lines", c.kind)).join(""))
         + sel("diet", "Diet", o.diets.map(d => opt(d, DIETS[d], c.diet)).join(""))
         + (cols.length > 2 ? `<button data-rm="${i}">Remove</button>` : "")
-        + `<span class="n">${esc(r[i].basis)}</span><span class="n">${r[i].meals} meals</span><span class="n">${r[i].from} to ${r[i].to}</span></th>`;
+        + `<span class="n">${esc(r[i].basis)}</span><span class="n">${r[i].meals} meals</span><span class="n">${r[i].from} to ${r[i].to}</span>${r[i].implausible ? `<span class="n">${r[i].implausible} implausible values left out</span>` : ""}</th>`;
     }).join("") + "</tr>";
     $("body").innerHTML = data.nutrients.map((n, j) => `<tr><th>${LABELS[n]}</th>` + r.map(x => {
       const v = x.values[j];
@@ -109,10 +109,10 @@ if (typeof document !== "undefined") {
   $("portion").addEventListener("input", e => { pref.portion = +e.target.value > 0 ? +e.target.value : null; changed(); });
   $("add").addEventListener("click", () => { if (data) { cols.push({...cols[cols.length - 1]}); changed(); } });
   const show = d => { data = d; $("meta").textContent = `Data to ${Object.values(d.mensas).map(m => m.to).sort().pop()}`; render(); };
-  const old = load("stats-data", null);
+  const old = load("stats-data-2", null);
   if (old) try { show(old); } catch { data = null; }
   fetch("data/stats.json", {cache:"no-store"}).then(r => { if (!r.ok) throw r.status; return r.json(); })
-    .then(d => { if (!d.mensas) throw "format"; show(d); save("stats-data", d); $("err").textContent = ""; })
+    .then(d => { if (!d.mensas) throw "format"; show(d); save("stats-data-2", d); $("err").textContent = ""; })
     .catch(() => $("err").textContent = "Could not load new data.");
 }
 </script>

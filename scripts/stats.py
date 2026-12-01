@@ -17,7 +17,13 @@ HIST = Path(__file__).resolve().parent.parent / "history"
 NUTRIENTS = ["kcal", "protein", "fiber", "fat", "satfat", "carbs", "sugar", "salt"]
 SIDES = {"BUFFET", "DESSERT", "SOUP", "DRINK"}
 PLACEHOLDER = re.compile(r"\bclosed\b|geschlossen|sold ?out|ausverkauft|daily (special|offer)|^holiday$|national holiday"
-                         r"|happy holidays|^ferien$|^feiertag", re.I)
+                         r"|happy holidays|^ferien$|^feiertag|geschlosss|oberen mensa|^heute no butcher|^frohe |ferien$|^ostermontag$"
+                         r"|^karfreitag$|^orangen saft$", re.I)
+# Chosen limits against typos in the source (one UZH dish has 723894 kcal). Values outside are left out of the
+# statistics, counted and shown; --raw keeps them. A serving weight outside its range discards all its values.
+LIMITS = {"serving": {"serving_g": (50, 2000), "kcal": (50, 3000), "protein": (0, 150), "fiber": (0, 60), "fat": (0, 200),
+                      "satfat": (0, 100), "carbs": (0, 400), "sugar": (0, 150), "salt": (0, 30)},
+          "100g": {"kcal": (5, 900), **{n: (0, 100) for n in NUTRIENTS[1:]}}}
 
 
 def load():
@@ -34,6 +40,17 @@ def load():
 
 def is_dish(r):
     return not PLACEHOLDER.search(r["name"])
+
+
+def drop_implausible(r):
+    """Remove values outside LIMITS from r; r["implausible"] counts them."""
+    lim = LIMITS[r["basis_key"]]
+    bad = [n for n, (lo, hi) in lim.items() if r.get(n) is not None and not lo <= r[n] <= hi]
+    if "serving_g" in bad:
+        bad = [n for n in lim if r.get(n) is not None]
+    for n in bad:
+        del r[n]
+    r["implausible"] = len(bad)
 
 
 def by_day(rows):
@@ -88,7 +105,7 @@ def check(rows):
 
 
 def aggregate(rows):
-    """{mensas: {name: {basis, from, to, cells: {"time|kind|diet": [days, [n, mean] or 0 per nutrient]}}}}"""
+    """{mensas: {name: {basis, from, to, cells: {"time|kind|diet": [days, implausible, [n, mean] or 0 per nutrient]}}}}"""
     mensas, weights = {}, []
     by_mensa = collections.defaultdict(list)
     for r in rows:
@@ -107,7 +124,7 @@ def aggregate(rows):
         cells = {}
         for key, g in sorted(groups.items()):
             days = by_day(g)
-            cell = [len(days)]
+            cell = [len(days), sum(r.get("implausible", 0) for r in g)]
             for n in NUTRIENTS:
                 v = [x[n] for x in days if n in x]
                 cell.append([len(v), round(st.fmean(v), 2)] if v else 0)
@@ -128,15 +145,19 @@ def main():
     ap.add_argument("--to", dest="end")
     ap.add_argument("--sides", action="store_true", help="include soups, desserts, drinks, buffets")
     ap.add_argument("--per-dish", action="store_true", help="count every dish, not one value per day and mensa")
+    ap.add_argument("--raw", action="store_true", help="keep implausible values (see LIMITS)")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--json", metavar="FILE")
     a = ap.parse_args()
     rows = [r for r in load() if is_dish(r)]
+    if a.check:
+        return check(rows)
+    if not a.raw:
+        for r in rows:
+            drop_implausible(r)
     if a.json:
         Path(a.json).write_text(json.dumps(aggregate(rows), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         return
-    if a.check:
-        return check(rows)
     rows = list(select(rows, a))
     if not rows:
         sys.exit("no meals match")
@@ -145,7 +166,8 @@ def main():
         if rs:
             days = by_day(rs)
             print(f"\n{', '.join(sorted({r['mensa'] for r in rs}))}\n{min(r['date'] for r in rs)} to "
-                  f"{max(r['date'] for r in rs)}: {len(rs)} dishes, {len(days)} meals (one per day and mensa)")
+                  f"{max(r['date'] for r in rs)}: {len(rs)} dishes, {len(days)} meals (one per day and mensa), "
+                  f"{sum(r.get('implausible', 0) for r in rs)} implausible values left out")
             table(rs if a.per_dish else days, label)
 
 
