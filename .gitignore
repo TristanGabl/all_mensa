@@ -1,2 +1,4 @@
 data/
 _site/
+.cache/
+__pycache__/
