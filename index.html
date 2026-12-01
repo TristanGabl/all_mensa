@@ -19,6 +19,14 @@
   h2 { margin:0 0 12px; font-size:18px; } h2 a { color:inherit; text-decoration:none; } h2 a:hover { text-decoration:underline; }
   .nut { border-collapse:collapse; width:100%; table-layout:fixed; font-size:11px; font-variant-numeric:tabular-nums; color:var(--muted); }
   .nut td { padding:0; white-space:nowrap; } .nut td:not(:first-child) { padding-left:2px; }
+  .dist { width:100%; cursor:default; font-size:12px; color:var(--muted); } .dist summary { cursor:pointer; width:max-content; }
+  .charts { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; padding:8px 0 4px; } .charts svg { display:block; width:100%; }
+  .ttl, .ax { display:flex; justify-content:space-between; font-variant-numeric:tabular-nums; } .ttl b { color:var(--fg); } .ax { font-size:10px; }
+  .dist path { fill:var(--muted); opacity:.45; } .dist path.on, .dist rect.on { fill:var(--accent); opacity:1; } .dist .hit { fill:transparent; }
+  .dist g:hover path { opacity:1; } .dist .base { stroke:var(--line); } .dist .avg { stroke:var(--fg); stroke-width:1.5; stroke-dasharray:3 2; pointer-events:none; }
+  .key { display:flex; gap:12px; padding-top:6px; } .key span { display:flex; align-items:center; gap:4px; }
+  .key i { width:9px; height:9px; border-radius:2px; background:var(--muted); opacity:.45; } .key .k-on { background:var(--accent); opacity:1; }
+  .key .k-avg { width:0; height:11px; border-radius:0; background:none; border-left:2px dashed var(--fg); opacity:1; }
   .basis { text-transform:none; letter-spacing:0; white-space:nowrap; }
   .top > div { min-width:0; overflow-wrap:anywhere; } .tag { display:inline-block; }
   .nut b { color:var(--fg); } .nut .up { color:#1f8a4c; } .nut .down { color:#c0392b; }
@@ -69,6 +77,27 @@
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let menu = null;
 const NUT = {kcal:"kcal", protein:"Protein", fiber:"Fiber", fat:"Fat", carbs:"Carbs"};
+// One histogram per nutrient; the bin of today's meal is highlighted, the line marks the average.
+function distribution(stats, mensa, x, keys, avg, f) {
+  const dist = stats && stats.dist && stats.dist[mensa] && stats.dist[mensa][x.cell];
+  if (!dist) return "";
+  const W = 140, H = 46, num = v => String(+v.toFixed(2));
+  const charts = keys.filter(k => dist[k]).map(k => {
+    const [lo, step, c] = dist[k], hi = lo + step * c.length, max = Math.max(...c), w = W / c.length, v = x.nutrition[k];
+    const bin = Math.min(c.length - 1, Math.max(0, Math.floor((v - lo) / step + 1e-9)));
+    const bars = c.map((n, i) => {
+      const h = n ? Math.max(2, n / max * H) : 0, r = Math.min(3, h, (w - 2) / 2), l = i * w + 1, e = l + w - 2;
+      const range = `${i ? num(lo + i * step) : "under " + num(lo + step)}${i && i < c.length - 1 ? "–" + num(lo + (i + 1) * step) : i ? " or more" : ""}`;
+      return `<g><title>${range}${k === "kcal" ? " kcal" : " g"}: ${n} days</title><rect class="hit" x="${i * w}" y="0" width="${w}" height="${H}"/>`
+        + (h ? `<path class="${i === bin ? "on" : ""}" d="M${l} ${H}V${H - h + r}Q${l} ${H - h} ${l + r} ${H - h}H${e - r}Q${e} ${H - h} ${e} ${H - h + r}V${H}Z"/>` : i === bin ? `<rect class="on" x="${l}" y="${H - 2}" width="${w - 2}" height="2"/>` : "") + "</g>";
+    }).join("");
+    const a = avg(k), ax = a == null ? null : Math.min(W, Math.max(0, (a - lo) / (hi - lo) * W));
+    return `<div><div class="ttl"><span>${NUT[k]}${k === "kcal" ? "" : " (g)"}</span><b>${f(k, v)}</b></div>
+      <svg viewBox="0 0 ${W} ${H + 1}" role="img" aria-label="${NUT[k]}: today ${f(k, v)}, average ${f(k, a)}">${bars}<line class="base" x1="0" x2="${W}" y1="${H + .5}" y2="${H + .5}"/>${ax == null ? "" : `<line class="avg" x1="${ax}" x2="${ax}" y1="0" y2="${H}"/>`}</svg>
+      <div class="ax"><span>${num(lo)}</span><span>${num(hi)}</span></div></div>`;
+  });
+  return charts.length ? `<details class="dist"><summary>Distribution</summary><div class="key"><span><i class="k-on"></i>Today</span><span><i></i>Past days</span><span><i class="k-avg"></i>Average</span></div><div class="charts">${charts.join("")}</div></details>` : "";
+}
 // Today's values of a meal, the average of its line, and the difference.
 function nutrition(stats, mensa, x) {
   const n = x.nutrition || {}, m = stats && stats.mensas[mensa], cell = m && m.cells[x.cell];
@@ -78,7 +107,7 @@ function nutrition(stats, mensa, x) {
   const f = (k, v) => v == null ? "–" : v.toFixed(k === "kcal" || /^UZH/.test(mensa) && k !== "protein" && k !== "fiber" ? 0 : 1);
   const diff = k => { if (avg(k) == null) return ""; const d = +f(k, n[k]) - +f(k, avg(k)); return ` <span class="${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : d < 0 ? "−" : "±"}${f(k, Math.abs(d))}</span>`; };
   const row = g => `<tr>${keys.map(k => `<td>${g(k)}</td>`).join("")}</tr>`;
-  return `<table class="nut">${row(k => NUT[k])}${row(k => `<b>${f(k, n[k])}</b>${diff(k)}`)}` + "</table>";
+  return `<table class="nut">${row(k => NUT[k])}${row(k => `<b>${f(k, n[k])}</b>${diff(k)}`)}` + "</table>" + distribution(stats, mensa, x, keys, avg, f);
 }
 const getStats = fetch("data/stats.json", {cache:"no-store"}).then(r => { if (!r.ok) throw r.status; return r.json(); })
   .then(d => { if (!d.mensas) throw "format"; try { localStorage.setItem("stats-data-2", JSON.stringify(d)); } catch {} return d; })
@@ -107,7 +136,7 @@ Promise.all([fetch("data/menu.json", {cache: "no-store"}).then(r => r.json()), g
 const dlg = document.getElementById("dlg");
 document.getElementById("grid").addEventListener("click", e => {
   const m = e.target.closest(".meal.has-img");
-  if (!m) return;
+  if (!m || e.target.closest(".dist")) return;
   document.getElementById("dlg-img").src = m.dataset.img;
   document.getElementById("dlg-cap").textContent = m.dataset.name;
   dlg.showModal();

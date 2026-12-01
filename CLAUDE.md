@@ -44,6 +44,8 @@ Pages is static and the source sites block cross-origin requests, so data is scr
 
 - `fetch.py` adds today's `nutrition` and the `cell` key (line in `stats.json`) to each meal; `index.html` shows one line below it: today's value and ± to the line average (green above, red below). ETH publishes no portion weight (checked: all `weeklyrotas` fields, the `meals/<id>` endpoint, the menu page), so ETH stays per 100 g.
 
+- `stats.json` also holds `dist` (histogram counts per line of the four main mensas, made by `publish_stats.py`) for the "Distribution" dropdown below each meal.
+
 ## Current work
 
 - **HOLD on raw data:** the source terms (ETH copyright page, ZFV disclaimer) may not allow publishing the meals, so push no new `history/` data and no history-commit job. UZH history is local only (`history/uzh-*`, on the Pi, hidden through `.git/info/exclude`). Pushed before the hold: ETH history (0b72345); open whether to remove it.
