@@ -44,6 +44,6 @@ Pages is static and the source sites block cross-origin requests, so data is scr
 
 ## Current work
 
-- **HOLD: no push, no workflow change, no workflow dispatch** (overrides the working rule): the source terms may not allow publishing the dataset. UZH history is local only, uncommitted (`history/uzh-*`, hidden through `.git/info/exclude`). Pushed before the hold: 0b72345 and a3ce2ef (ETH history, scripts, stats page, stats.json step).
-- The daily history-commit job is prepared but not applied: `.cache/history-job.patch`.
-- Open: does Tristan keep the dataset public, make it private, or publish only aggregates?
+- **HOLD on raw data:** the source terms (ETH copyright page, ZFV disclaimer) may not allow publishing the meals, so push no new `history/` data and no history-commit job. UZH history is local only (`history/uzh-*`, on the Pi, hidden through `.git/info/exclude`). Pushed before the hold: ETH history (0b72345); open whether to remove it.
+- Tristan wants the averages on the website: `python3 scripts/publish_stats.py` (locally, needs the UZH history) writes `stats.json`, commit and push it. The workflow only copies it. Averages refresh only when this is run.
+- Daily history-commit job, not applied: `.cache/history-job.patch`. Open: private repo for the raw data?

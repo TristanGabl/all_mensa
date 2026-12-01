@@ -26,21 +26,27 @@
   input[type=number] { width:84px; }
   button { cursor:pointer; color:var(--accent); }
   td b { font-size:17px; font-weight:600; }
+  #over thead th { min-width:64px; }
+  h2 { font-size:17px; margin:24px 0 10px; } h2:first-child { margin-top:0; }
   .n { display:block; color:var(--muted); font-size:12px; }
 </style>
 </head>
 <body>
 <main>
   <header><h1>All Mensa Statistics</h1><span class="meta"><span id="meta"></span> <span id="err" class="err" role="status"></span> <a href="./">Menus</a></span></header>
+  <section id="over"></section>
+  <h2>Compare</h2>
   <div class="bar">
     <label><input type="checkbox" id="scale"> Estimate ETH portions</label>
     <label>Assumed portion (g) <input type="number" id="portion" min="1" max="2000" step="10"></label>
     <button id="add">Add column</button>
   </div>
   <section><table><thead id="head"></thead><tbody id="body"></tbody></table></section>
+  <p class="meta">Source: <a href="https://ethz.ch/en/campus/erleben/gastronomie-und-einkaufen/gastronomie/menueplaene.html">ETH Zurich</a>, <a href="https://app.food2050.ch/de/zfv">ZFV / food2050</a>. Averages calculated by All Mensa, without warranty.</p>
 </main>
 <script>
 const LABELS = {kcal:"Energy (kcal)", protein:"Protein (g)", fiber:"Fiber (g)", fat:"Fat (g)", satfat:"Saturated fat (g)", carbs:"Carbs (g)", sugar:"Sugar (g)", salt:"Salt (g)"};
+const MAIN = ["ETH Polymensa", "UZH Untere Mensa", "UZH Obere Mensa", "UZH Platte 14"], SIDES = new Set(["BUFFET", "DESSERT", "SOUP", "DRINK"]);
 const DIETS = {"":"Any diet", veg:"Vegan or vegetarian", vegan:"Vegan", vegetarian:"Vegetarian", nonveg:"Meat or fish", unknown:"Diet not stated"};
 const key = c => `${c.time}|${c.kind}|${c.diet}`;
 // One column: basis label, number of meals and, per nutrient, mean (null = not published) and coverage.
@@ -102,13 +108,23 @@ if (typeof document !== "undefined") {
       return `<td>${v.mean == null ? "<span class=\"n\">no data</span>" : `<b>${x.est ? "≈ " : ""}${v.mean.toFixed(n === "kcal" ? 0 : 1)}</b>${x.est ? '<span class="n">estimate</span>' : ""}`}<span class="n">${v.n} of ${x.meals}</span></td>`;
     }).join("") + "</tr>").join("");
   }
+  // Average lunch of every main line, one table per mensa.
+  function overview() {
+    $("over").innerHTML = MAIN.filter(m => data.mensas[m]).map(m => {
+      const M = data.mensas[m], rows = Object.entries(M.cells).map(([k, v]) => [k.split("|"), v])
+        .filter(([k, v]) => k[0] === "Lunch" && k[1] && !k[2] && v[2] && v[0] >= 30 && !SIDES.has(k[1])).sort((a, b) => b[1][0] - a[1][0]);
+      const cell = (v, j) => { const x = v[j + 2]; return `<td>${x ? x[1].toFixed(j ? 1 : 0) + `<span class="n">n=${x[0]}</span>` : '<span class="n">no data</span>'}</td>`; };
+      return `<h2>${esc(m)}, average lunch ${M.basis === "serving" ? "per serving" : "per 100 g"}</h2><table><thead><tr><th></th><th>Meals</th>${data.nutrients.map(n => `<th>${LABELS[n]}</th>`).join("")}</tr></thead><tbody>`
+        + rows.map(([k, v]) => `<tr><th>${esc(k[1])}</th><td>${v[0]}</td>${data.nutrients.map((_, j) => cell(v, j)).join("")}</tr>`).join("") + "</tbody></table>";
+    }).join("");
+  }
   const changed = () => { save("stats-cols", cols); save("stats-pref", pref); render(); };
   $("head").addEventListener("change", e => { const d = e.target.dataset; cols[d.i][d.f] = e.target.value; changed(); });
   $("head").addEventListener("click", e => { if (e.target.dataset.rm) { cols.splice(+e.target.dataset.rm, 1); changed(); } });
   $("scale").addEventListener("change", e => { pref.scale = e.target.checked; changed(); });
   $("portion").addEventListener("input", e => { pref.portion = +e.target.value > 0 ? +e.target.value : null; changed(); });
   $("add").addEventListener("click", () => { if (data) { cols.push({...cols[cols.length - 1]}); changed(); } });
-  const show = d => { data = d; $("meta").textContent = `Data to ${Object.values(d.mensas).map(m => m.to).sort().pop()}`; render(); };
+  const show = d => { data = d; $("meta").textContent = `Data to ${Object.values(d.mensas).map(m => m.to).sort().pop()}`; overview(); render(); };
   const old = load("stats-data-2", null);
   if (old) try { show(old); } catch { data = null; }
   fetch("data/stats.json", {cache:"no-store"}).then(r => { if (!r.ok) throw r.status; return r.json(); })
