@@ -80,6 +80,8 @@ def norm_kind(mensa, line):
     k = re.sub(r"\s+(ABEND|DINNER|LUNCH|MITTAG)$", "", k)
     if mensa == "UZH Obere Mensa":
         k = {"MENU 1": "GARDEN", "MENU 2": "PASTA", "MENU 3": "BUTCHER", "MENU 4": "VOLL ANDERS"}.get(k, k)
+    if mensa == "UZH Platte 14" and k == "YING":  # URL spelling of the category YIN
+        k = "YIN"
     for pattern, kind in [(r"HOT ?& ?COLD|BUFF?ET|SELF.?SERVICE", "BUFFET"), (r"DESSERT|COOKIE", "DESSERT"),
                           (r"^SOUP\b|SUPPE|\bSOUP OF THE DAY|^5OUP|^5UPPE|^MINESTRA", "SOUP"), (r"SMOOTHIE|ICED TEA|MIL[CK]H?SHAKE", "DRINK")]:
         if re.search(pattern, k):

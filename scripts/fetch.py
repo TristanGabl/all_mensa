@@ -12,6 +12,24 @@ def get(url):
         return r.read().decode("utf-8")
 
 
+# Same names as in stats.json. ETH: per 100 g, "energy-outdated" is kcal, no fiber. UZH: per serving.
+ETH_NUTRIENTS = {"kcal": "energy-outdated", "protein": "protein", "fat": "fat", "carbs": "carbohydrates"}
+UZH_NUTRIENTS = {"kcal": "energy", "protein": "protein", "fiber": "fibers", "fat": "fat", "carbs": "carbohydrates"}
+
+
+def add_comparison(mensa):
+    """Give each meal its line key in stats.json and drop nutrition that is missing, a placeholder or a typo."""
+    from history import norm_kind, norm_time
+    from stats import LIMITS, is_dish
+    lim = LIMITS["100g" if mensa["name"].startswith("ETH") else "serving"]
+    for m in mensa["meals"]:
+        n = m.get("nutrition") or {}
+        weight, (lo, hi) = m.pop("serving_g", None), lim.get("serving_g", (0, 0))
+        ok = is_dish(m) and n.get("kcal") and (weight is None or lo <= weight <= hi)
+        m["nutrition"] = {k: v for k, v in n.items() if lim[k][0] <= v <= lim[k][1]} if ok else {}
+        m["cell"] = f"{norm_time(m['time'])}|{norm_kind(mensa['name'], m['line'])}|"
+
+
 def eth(facility_id, name, link):
     url = ("https://idapps.ethz.ch/cookpit-pub-services/v1/weeklyrotas?client-id=ethz-wcms"
            f"&lang=en&rs-first=0&rs-size=50&valid-after={TODAY - datetime.timedelta(days=7)}")
@@ -34,6 +52,7 @@ def eth(facility_id, name, link):
                             "description": m.get("description", "").replace(" | ", ", "),
                             "tags": [c["desc"] for c in m.get("meal-class-array", [])],
                             "price": prices.get("stud."),
+                            "nutrition": {n: float(m[k]) for n, k in ETH_NUTRIENTS.items() if m.get(k) not in (None, "")},
                             "image": m["image-url"] + "?client-id=ethz-wcms" if m.get("image-url") else None,
                         })
     # Drop buffet/dessert/bowl lines; within each meal time list VEGAN, GARDEN, HOME first.
@@ -48,15 +67,21 @@ def eth(facility_id, name, link):
 def dish_details(detail_url):
     """The weekly page has no prices/images; read them from the dish's detail page."""
     if not detail_url:
-        return None, None
+        return None, None, {}, None
     try:
         s = get(detail_url).replace('\\"', '"')
     except Exception:
-        return None, None
+        return None, None, {}, None
     m = re.search(r'"amount":"([\d.]+)","currency":"CHF","priceCategory":\{[^}]*"name":"Studierende"', s)
     img = re.search(r'"imageUrl":"(https://[^"]+)"', s)
     price = float(m.group(1)) if m and float(m.group(1)) > 0 else None  # 0.00 = price not set
-    return price, img.group(1) if img else None
+    nutrition = {}
+    for n, k in UZH_NUTRIENTS.items():
+        x = re.search(r'"%s":\{"__typename":"MeasurementWeightBased"[^}]*"amount":([\d.]+)\}' % k, s)
+        if x:
+            nutrition[n] = float(x.group(1))
+    w = re.search(r'"servingWeight":\{"__typename":"Measurement","amount":([\d.]+)', s)
+    return price, img.group(1) if img else None, nutrition, float(w.group(1)) if w else None
 
 
 def food2050(path, name, link, rename=None):
@@ -80,9 +105,9 @@ def food2050(path, name, link, rename=None):
                 continue
             seen.add(key)
             tags = ["Vegan"] if '"isVegan":true' in item else ["Vegetarian"] if '"isVegetarian":true' in item else []
-            price, image = dish_details(url.group(0)[13:] if url else None)
+            price, image, nutrition, weight = dish_details(url.group(0)[13:] if url else None)
             meals.append({
-                "price": price, "image": image,
+                "price": price, "image": image, "nutrition": nutrition, "serving_g": weight,
                 "time": "Lunch", "line": (rename or {}).get(key[0].upper(), key[0].upper()), "name": json.loads(f'"{nm.group(1)}"').title(),
                 "description": json.loads(f'"{nm.group(2)}"'), "tags": tags,
             })
@@ -108,6 +133,13 @@ out = {
         safe(food2050, "platte-14/platte-14/mittagsverpflegung", "UZH Platte 14", "https://www.zfv.ch/de/essen-gehen/platte-14"),
     ],
 }
+for mensa in out["mensas"]:
+    try:
+        add_comparison(mensa)
+    except Exception as e:  # nutrition must never block the menu
+        print("nutrition:", mensa["name"], e)
+        for m in mensa["meals"]:
+            m["nutrition"] = {}
 with open("data/menu.json", "w", encoding="utf-8") as f:
     json.dump(out, f, ensure_ascii=False, indent=1)
 for m in out["mensas"]:

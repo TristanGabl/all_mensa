@@ -42,6 +42,8 @@ Pages is static and the source sites block cross-origin requests, so data is scr
 - `python3 scripts/stats.py` filters and prints statistics, `--check` compares kcal with the macros, `--json` writes the aggregate for `stats.html`. Values outside `LIMITS` (source typos) are left out, counted and shown; `--raw` keeps them.
 - Multi-week ETH rotas are expanded to each of their weeks; the shortest rota wins on overlap.
 
+- `fetch.py` adds today's `nutrition` and the `cell` key (line in `stats.json`) to each meal; `index.html` shows today, line average and ± below it. ETH publishes no portion weight (checked: all `weeklyrotas` fields, the `meals/<id>` endpoint, the menu page), so ETH stays per 100 g.
+
 ## Current work
 
 - **HOLD on raw data:** the source terms (ETH copyright page, ZFV disclaimer) may not allow publishing the meals, so push no new `history/` data and no history-commit job. UZH history is local only (`history/uzh-*`, on the Pi, hidden through `.git/info/exclude`). Pushed before the hold: ETH history (0b72345); open whether to remove it.

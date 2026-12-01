@@ -17,7 +17,10 @@
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
   section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
   h2 { margin:0 0 12px; font-size:18px; } h2 a { color:inherit; text-decoration:none; } h2 a:hover { text-decoration:underline; }
-  .meal { display:flex; gap:12px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line); }
+  .nut { border-collapse:collapse; width:100%; font-size:12px; font-variant-numeric:tabular-nums; color:var(--muted); }
+  .nut th, .nut td { text-align:right; padding:1px 4px; font-weight:400; white-space:nowrap; } .nut th:first-child { text-align:left; padding-left:0; }
+  .nut .now td { color:var(--fg); font-weight:600; }
+  .meal { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; padding:10px 0; border-top:1px solid var(--line); }
   .thumb { flex:none; width:144px; height:144px; border-radius:8px; object-fit:cover; background:var(--line); }
   .body { flex:1; min-width:0; }
   .top { display:flex; justify-content:space-between; gap:8px; }
@@ -62,8 +65,24 @@
 <script>
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let menu = null;
+const NUT = {kcal:"kcal", protein:"Protein", fiber:"Fiber", fat:"Fat", carbs:"Carbs"};
+// Today's values of a meal, the average of its line, and the difference.
+function nutrition(stats, mensa, x) {
+  const n = x.nutrition || {}, m = stats && stats.mensas[mensa], cell = m && m.cells[x.cell];
+  if (n.kcal == null) return "";
+  const keys = Object.keys(NUT).filter(k => n[k] != null);
+  const avg = k => { const v = cell && cell[stats.nutrients.indexOf(k) + 2]; return v ? v[1] : null; };
+  const f = (k, v) => v == null ? "–" : v.toFixed(k === "kcal" ? 0 : 1);
+  const diff = k => { if (avg(k) == null) return "–"; const d = +f(k, n[k]) - +f(k, avg(k)); return (d > 0 ? "+" : d < 0 ? "−" : "±") + f(k, Math.abs(d)); };
+  const row = (label, g, c = "") => `<tr class="${c}"><th>${label}</th>${keys.map(k => `<td>${g(k)}</td>`).join("")}</tr>`;
+  return `<table class="nut">${row(/^ETH/.test(mensa) ? "per 100 g" : "per serving", k => NUT[k])}${row("Today", k => f(k, n[k]), "now")}`
+    + (cell ? row("Average", k => f(k, avg(k))) + row("±", diff) : "") + "</table>";
+}
+const getStats = fetch("data/stats.json", {cache:"no-store"}).then(r => { if (!r.ok) throw r.status; return r.json(); })
+  .then(d => { if (!d.mensas) throw "format"; try { localStorage.setItem("stats-data-2", JSON.stringify(d)); } catch {} return d; })
+  .catch(() => { try { return JSON.parse(localStorage.getItem("stats-data-2")); } catch { return null; } });
 const zurichHour = +new Intl.DateTimeFormat("en-GB", {hour:"numeric", hourCycle:"h23", timeZone:"Europe/Zurich"}).format(new Date());
-fetch("data/menu.json", {cache: "no-store"}).then(r => r.json()).then(d => {
+Promise.all([fetch("data/menu.json", {cache: "no-store"}).then(r => r.json()), getStats]).then(([d, stats]) => {
   menu = d;
   const date = new Date(d.date + "T12:00").toLocaleDateString("en-GB", {weekday:"long", day:"numeric", month:"long"});
   document.getElementById("meta").textContent = `${date} · updated ${d.updated.slice(11, 16)}`;
@@ -73,7 +92,7 @@ fetch("data/menu.json", {cache: "no-store"}).then(r => r.json()).then(d => {
         <div class="body"><div class="top"><div><div class="line">${esc(x.line)}</div>
         <span class="name">${esc(x.name)}</span>${x.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>
         ${x.price != null ? `<span class="price">${x.price.toFixed(2)}</span>` : ""}</div>
-        <div class="desc">${esc(x.description)}</div></div></div>`;
+        <div class="desc">${esc(x.description)}</div></div>${nutrition(stats, m.name, x)}</div>`;
     const times = [...new Set(m.meals.map(x => x.time))];
     // Dinner starts folded until 14:00 Zurich time; other meal times are always open.
     const meals = times.length > 1 ? times.map(t => `<details${/dinner|abend/i.test(t) && zurichHour < 14 ? "" : " open"}>
