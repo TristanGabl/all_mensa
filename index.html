@@ -17,7 +17,7 @@
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; }
   section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
   h2 { margin:0 0 12px; font-size:18px; } h2 a { color:inherit; text-decoration:none; } h2 a:hover { text-decoration:underline; }
-  .nut { border-collapse:collapse; width:100%; table-layout:fixed; font-size:11px; font-variant-numeric:tabular-nums; color:var(--muted); }
+  .nut { border-collapse:collapse; width:100%; font-size:11px; font-variant-numeric:tabular-nums; color:var(--muted); }
   .nut td { padding:0; white-space:nowrap; } .nut td:not(:first-child) { padding-left:2px; }
   .dist { width:100%; cursor:default; font-size:12px; color:var(--muted); } .dist summary { cursor:pointer; width:max-content; }
   .charts { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; padding:8px 0 4px; } .charts svg { display:block; width:100%; }
@@ -27,7 +27,7 @@
   .key { display:flex; gap:12px; padding-top:6px; } .key span { display:flex; align-items:center; gap:4px; }
   .key i { width:9px; height:9px; border-radius:2px; background:var(--muted); opacity:.45; } .key .k-on { background:var(--accent); opacity:1; }
   .key .k-avg { width:0; height:11px; border-radius:0; background:none; border-left:2px dashed var(--fg); opacity:1; }
-  .basis { text-transform:none; letter-spacing:0; white-space:nowrap; }
+  .nut .basis { padding-right:6px; border-right:1px solid var(--line); } .nut .basis ~ td { padding-left:6px; } .nut tr + tr td { padding-left:6px; }
   .top > div { min-width:0; overflow-wrap:anywhere; } .tag { display:inline-block; }
   .nut b { color:var(--fg); } .nut .up { color:#1f8a4c; } .nut .down { color:#c0392b; }
   @media (prefers-color-scheme: dark) { .nut .up { color:#5fc493; } .nut .down { color:#f08a78; } }
@@ -104,10 +104,10 @@ function nutrition(stats, mensa, x) {
   if (n.kcal == null) return "";
   const keys = Object.keys(NUT).filter(k => n[k] != null);
   const avg = k => { const v = cell && cell[stats.nutrients.indexOf(k) + 2]; return v ? v[1] : null; };
-  const f = (k, v) => v == null ? "–" : v.toFixed(k === "kcal" || /^UZH/.test(mensa) && k !== "protein" && k !== "fiber" ? 0 : 1);
-  const diff = k => { if (avg(k) == null) return ""; const d = +f(k, n[k]) - +f(k, avg(k)); return ` <span class="${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : d < 0 ? "−" : "±"}${f(k, Math.abs(d))}</span>`; };
-  const row = g => `<tr>${keys.map(k => `<td>${g(k)}</td>`).join("")}</tr>`;
-  return `<table class="nut">${row(k => NUT[k])}${row(k => `<b>${f(k, n[k])}</b>${diff(k)}`)}` + "</table>" + distribution(stats, mensa, x, keys, avg, f);
+  const f = (k, v) => v == null ? "–" : v.toFixed(k === "kcal" || /^UZH/.test(mensa) ? 0 : 1);
+  const diff = k => { if (avg(k) == null) return ""; const d = +f(k, n[k] - avg(k)); return ` <span class="${d > 0 ? "up" : d < 0 ? "down" : ""}">${d > 0 ? "+" : d < 0 ? "−" : "±"}${f(k, Math.abs(d))}</span>`; };
+  const row = (g, first = "") => `<tr>${first}${keys.map(k => `<td>${g(k)}</td>`).join("")}</tr>`;
+  return `<table class="nut">${row(k => NUT[k], `<td class="basis" rowspan="2">per<br>${/^ETH/.test(mensa) ? "100 g" : "serving"}</td>`)}${row(k => `<b>${f(k, n[k])}</b>${diff(k)}`)}` + "</table>" + distribution(stats, mensa, x, keys, avg, f);
 }
 const getStats = fetch("data/stats.json", {cache:"no-store"}).then(r => { if (!r.ok) throw r.status; return r.json(); })
   .then(d => { if (!d.mensas) throw "format"; try { localStorage.setItem("stats-data-2", JSON.stringify(d)); } catch {} return d; })
@@ -120,7 +120,7 @@ Promise.all([fetch("data/menu.json", {cache: "no-store"}).then(r => r.json()), g
   document.getElementById("grid").innerHTML = d.mensas.map(m => {
     const meal = x => `<div class="meal${x.image ? " has-img" : ""}" data-img="${esc(x.image)}" data-name="${esc(x.name)}">
         ${x.image ? `<img class="thumb" src="${esc(x.image)}" alt="" loading="lazy">` : `<div class="thumb no-img">No photo available</div>`}
-        <div class="body"><div class="top"><div><div class="line">${esc(x.line)}${x.nutrition && x.nutrition.kcal != null ? `<span class="basis"> · ${/^ETH/.test(m.name) ? "per 100 g" : "per serving"}</span>` : ""}</div>
+        <div class="body"><div class="top"><div><div class="line">${esc(x.line)}</div>
         <span class="name">${esc(x.name)}</span>${x.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>
         ${x.price != null ? `<span class="price">${x.price.toFixed(2)}</span>` : ""}</div>
         <div class="desc">${esc(x.description)}</div></div>${nutrition(stats, m.name, x)}</div>`;
